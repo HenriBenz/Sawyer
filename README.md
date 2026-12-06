@@ -70,11 +70,11 @@ Sawyer also accepts toolpaths from other tools (Boring Beetle, Bark Beetle, your
   </tr>
   <tr>
     <td><sub>Close-up: the cutter on its helix, the next holes waiting.</sub></td>
-    <td><sub>The cell: a KUKA KR10 R1100 sixx on a steel table, holes on a 200 mm grid.</sub></td>
+    <td><sub>The cell: a KUKA KR10 R1100 sixx on its table, holes on a 200 mm grid.</sub></td>
   </tr>
 </table>
 
-Validated on that cell with a Makita trim router: 20 mm bench-dog holes, roughed at 18 mm and finished at 20 mm in one program.
+Validated on that cell with a Makita trim router: 20 mm bench-dog holes, roughed at 18 mm and finished at 20 mm.
 
 ## Install
 
