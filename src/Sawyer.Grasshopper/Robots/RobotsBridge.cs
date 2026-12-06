@@ -142,7 +142,10 @@ public sealed class RobotsKinematics : IRobotKinematics
 /// <param name="RapidZone">Corner blending for rapid moves in mm.</param>
 /// <param name="Configuration">Configuration for the first (joint) move, e.g. from the rotation optimiser.</param>
 /// <param name="Home">Optional joint angles in degrees (controller convention) to start and end at, with a joint move.</param>
-public sealed record BridgeSettings(double RapidSpeed = 100, double CutZone = 0.5, double RapidZone = 5, int? Configuration = null, double[]? Home = null);
+/// <param name="ParkHeight">Start and end this far (mm) above the first and last move, with the tool held as it cuts:
+/// a joint move to the start, straight moves down to the toolpath and up at the end. 0 = off.</param>
+public sealed record BridgeSettings(double RapidSpeed = 100, double CutZone = 0.5, double RapidZone = 5, int? Configuration = null,
+    double[]? Home = null, double ParkHeight = 0);
 
 /// <summary>Turns a Sawyer toolpath into Robots targets.</summary>
 public static class RobotsBridge
@@ -154,6 +157,19 @@ public static class RobotsBridge
 
         if (!(settings.CutZone >= 0 && settings.RapidZone >= 0))
             throw new ArgumentException("Zones must be zero or positive.");
+
+        if (!(double.IsFinite(settings.ParkHeight) && settings.ParkHeight >= 0))
+            throw new ArgumentException("Park height must be zero or positive.");
+
+        bool park = settings.ParkHeight > 0;
+
+        // The tool plane moved against the tool axis, away from the material.
+        Plane Raised(Plane plane)
+        {
+            var raised = plane;
+            raised.Origin = plane.Origin - plane.ZAxis * settings.ParkHeight;
+            return raised;
+        }
 
         // Robots names the speeds and zones when it builds the program; one object per distinct value keeps the code small.
         var speeds = new Dictionary<double, Speed>();
@@ -172,7 +188,7 @@ public static class RobotsBridge
 
         var stop = new Zone(0);
 
-        var targets = new List<Target>(path.Count + 2);
+        var targets = new List<Target>(path.Count + 4);
         JointTarget? home = null;
 
         if (settings.Home is { } degrees)
@@ -192,6 +208,20 @@ public static class RobotsBridge
             targets.Add(home);
         }
 
+        if (park)
+        {
+            // Park above the first move with the tool already as it will cut (vertical for work from above), reached
+            // with a joint move; the toolpath then starts with a straight move down.
+            targets.Add(new CartesianTarget(
+                tool.ToTargetPlane(Raised(path.Moves[0].Plane)),
+                settings.Configuration is int pc ? (RobotConfigurations)pc : null,
+                Motions.Joint,
+                tool.Tool,
+                SpeedFor(settings.RapidSpeed),
+                stop,
+                frame: tool.Frame));
+        }
+
         for (int i = 0; i < path.Count; i++)
         {
             var move = path.Moves[i];
@@ -201,15 +231,28 @@ public static class RobotsBridge
             var speed = move.IsFeedMove ? SpeedFor(Math.Round(move.Feed / 60, 3)) : SpeedFor(settings.RapidSpeed);
             var zone = last ? stop : ZoneFor(path, i, move.IsFeedMove ? settings.CutZone : settings.RapidZone);
 
-            // The first move is a joint move so the robot can get there from wherever it is (in the chosen configuration);
-            // everything after it is linear, so the tool really follows the path.
+            // Without a park position the first move is a joint move so the robot can get there from wherever it is (in the
+            // chosen configuration); everything else is linear, so the tool really follows the path.
+            bool joint = first && !park;
             targets.Add(new CartesianTarget(
                 tool.ToTargetPlane(move.Plane),
-                first && settings.Configuration is int c ? (RobotConfigurations)c : null,
-                first ? Motions.Joint : Motions.Linear,
+                joint && settings.Configuration is int c ? (RobotConfigurations)c : null,
+                joint ? Motions.Joint : Motions.Linear,
                 tool.Tool,
                 speed,
                 zone,
+                frame: tool.Frame));
+        }
+
+        if (park)
+        {
+            targets.Add(new CartesianTarget(
+                tool.ToTargetPlane(Raised(path.Moves[^1].Plane)),
+                null,
+                Motions.Linear,
+                tool.Tool,
+                SpeedFor(settings.RapidSpeed),
+                stop,
                 frame: tool.Frame));
         }
 
