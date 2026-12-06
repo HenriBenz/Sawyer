@@ -86,6 +86,8 @@ Validated on that cell with a Makita trim router: 20 mm bench-dog holes, roughed
 
 Sawyer is a pre-release for now: tick *Include pre-releases* in the Package Manager to find it.
 
+<p><img src="docs/images/package-manager.png" width="600" alt="Sawyer 0.1.0-beta.1 in Rhino's Package Manager with Include pre-releases ticked"></p>
+
 Requirements: Rhino 8 for Windows (Mac untested), Robots 2.4 or later.
 
 ## Getting started
