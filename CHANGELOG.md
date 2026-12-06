@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First public release.
+
+- **Create Mill Tool**: cutter shape, size, stick-out, feeds, flutes; feed from spindle speed and chip load.
+- **Profile**, **Drill**, **Bore** (helical hole milling with an optional finishing helix: own allowance, feed,
+  pitch and direction), **Import Planes** for toolpaths from other tools.
+- **Spindle Tool**: Robots tool from a calibrated collet plane, the spindle's slide in its holder and the stick-out.
+- **Tool Roll**: picks the rotation about the tool axis for every move (reach, joint limits, wrist,
+  configuration, joint windows for cables) and reports joint usage.
+- **To Robots**: feeds become robot speeds; rapids, blend zones and a home pose.
+- **Join Toolpaths**, **Deconstruct Toolpath**.
+- Validated on a KUKA KR10 R1100 sixx (KR C4 compact) with a Makita trim router: 20 mm bench-dog holes in a workbench top.

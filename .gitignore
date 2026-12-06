@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+*.rhl
+*.3dmbak
+*.ghbak
+artifacts/

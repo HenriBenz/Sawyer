@@ -1,0 +1,25 @@
+---
+name: sawyer
+version: 0.0.0 # set from Directory.Build.props by build-yak.ps1
+authors:
+- Hendrik Benz
+description: >
+  Robot-aware milling for Grasshopper. Sawyer makes 2.5D toolpaths (profile, drill,
+  helical bore with a finishing pass) and picks the spindle's rotation about its own
+  axis for every move, so the arm stays clear of joint limits, the wrist singularity
+  and cable wind-up. The toolpath goes straight into Robots, which writes the program
+  for KUKA, ABB, UR, Staubli and the other arms Robots supports.
+  Requires the Robots plug-in (install it from the Package Manager first).
+url: https://github.com/HenriBenz/Sawyer
+icon: icon.png
+keywords:
+- robot
+- robotics
+- milling
+- cnc
+- cam
+- toolpath
+- kuka
+- abb
+- woodworking
+- fabrication

@@ -1,0 +1,23 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # The unit tests need Rhino 8 installed, so CI only builds; run the tests locally before a release.
+      - run: dotnet build src/Sawyer.Grasshopper/Sawyer.Grasshopper.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sawyer-${{ github.sha }}
+          path: |
+            src/Sawyer.Grasshopper/bin/Release/net8.0/Sawyer.gha
+            src/Sawyer.Grasshopper/bin/Release/net8.0/Sawyer.dll

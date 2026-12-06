@@ -1,0 +1,24 @@
+<Project>
+
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RootDir>$(MSBuildThisFileDirectory)</RootDir>
+
+    <Product>Sawyer</Product>
+    <Version>0.1.0-alpha</Version>
+    <Authors>Hendrik Benz</Authors>
+    <Description>Open-source, robot-aware milling toolpaths for Grasshopper and Robots.</Description>
+    <Copyright>Copyright (c) 2026 Hendrik Benz and Sawyer contributors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/HenriBenz/Sawyer</RepositoryUrl>
+
+    <!-- Rhino 8 builds; keep in step with Robots.Rhino's own RhinoCommon/Grasshopper dependency. -->
+    <RhinoVersion>8.21.25188.17001</RhinoVersion>
+    <RobotsVersion>2.4.5</RobotsVersion>
+  </PropertyGroup>
+
+</Project>

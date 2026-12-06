@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sawyer.Grasshopper/Sawyer.Grasshopper.csproj" />
+    <Project Path="src/Sawyer/Sawyer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sawyer.Tests/Sawyer.Tests.csproj" />
+  </Folder>
+</Solution>

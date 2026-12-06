@@ -1,0 +1,7 @@
+* text=auto
+*.png binary
+*.ico binary
+*.gh binary
+*.ghx text
+*.3dm binary
+*.yak binary

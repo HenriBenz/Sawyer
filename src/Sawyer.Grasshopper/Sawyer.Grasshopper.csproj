@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Sawyer.Grasshopper</RootNamespace>
+    <AssemblyTitle>Sawyer Grasshopper</AssemblyTitle>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grasshopper" Version="$(RhinoVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="RhinoCommon" Version="$(RhinoVersion)" ExcludeAssets="runtime" />
+    <!-- Compile-time only: Robots itself is installed through the Rhino Package Manager. -->
+    <PackageReference Include="Robots.Rhino" Version="$(RobotsVersion)" />
+    <ProjectReference Include="..\Sawyer\Sawyer.csproj" />
+    <EmbeddedResource Include="Resources\Icons\**\*.png" />
+  </ItemGroup>
+
+  <!-- Grasshopper loads .gha files: Sawyer.Grasshopper.dll becomes Sawyer.gha next to Sawyer.dll. -->
+  <Target Name="RenameToGha" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(TargetDir)$(Product).gha" />
+    <Delete Files="$(TargetPath)" />
+  </Target>
+
+</Project>
