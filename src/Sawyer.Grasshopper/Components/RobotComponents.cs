@@ -213,8 +213,8 @@ public sealed class SpindleToolComponent() : SawyerComponent(
 
 public sealed class ToRobotsComponent() : SawyerComponent(
     "To Robots", "ToRobots",
-    "Converts a Sawyer toolpath into Robots targets: an optional joint move to a home pose, a joint move to the first position, " +
-    "linear moves at the feeds (mm/min becomes mm/s) and back to home.",
+    "Converts a Sawyer toolpath into Robots targets: an optional joint move to a home pose, a joint move to a park position above " +
+    "the first move (tool already as it cuts), linear moves at the feeds (mm/min becomes mm/s), up to a park position and back to home.",
     "3 Robot")
 {
     public override Guid ComponentGuid => new("cbc6e1c4-4bc3-4a82-831e-30f0ed4a28a5");
@@ -227,11 +227,13 @@ public sealed class ToRobotsComponent() : SawyerComponent(
         p.AddParameter(new ToolParameter(), "Tool", "T", "Robots tool: the spindle with the TCP at the cutter tip.", GH_ParamAccess.item);
         p.AddParameter(new FrameParameter(), "Frame", "F", "Optional Robots work frame. The toolpath stays in world coordinates.", GH_ParamAccess.item);
         p.AddIntegerParameter("TCP axis", "Ax", RobotInputs.TcpAxisDescription, GH_ParamAccess.item, 0);
-        p.AddNumberParameter("Home", "H", "Optional home pose: joint angles in degrees as on the pendant (e.g. 0, -90, 90, 0, 0, 0). The program starts and ends there.", GH_ParamAccess.list);
+        p.AddNumberParameter("Home", "H", "Optional home pose: joint angles in degrees as on the pendant (e.g. 0, -90, 90, 0, 0, 0). The program starts and ends there. Leave it empty to start and end at the park position.", GH_ParamAccess.list);
         p.AddNumberParameter("Rapid speed", "RS", "TCP speed for rapid, approach and retract moves in mm/s. Keep it low for first runs.", GH_ParamAccess.item, 100);
         p.AddNumberParameter("Cut zone", "CZ", "Corner blending while cutting, in mm.", GH_ParamAccess.item, 0.5);
         p.AddNumberParameter("Rapid zone", "RZ", "Corner blending for rapid moves, in mm.", GH_ParamAccess.item, 5);
         p.AddIntegerParameter("Configuration", "C", "Optional configuration for the first move (connect Tool Roll's C).", GH_ParamAccess.item);
+        p.AddNumberParameter("Park height", "PH", "Start and end this far above the first and last move in mm, with the tool held as it cuts " +
+            "(vertical for work from above): a joint move to the start, a straight move down, and a straight move up at the end. 0 = off.", GH_ParamAccess.item, 100);
         Params.Input[1].Optional = true;
         Params.Input[3].Optional = true;
         Params.Input[5].Optional = true;
@@ -251,11 +253,14 @@ public sealed class ToRobotsComponent() : SawyerComponent(
         List<double> home = [];
         da.GetDataList(5, home);
 
+        double parkHeight = Get<double>(da, 10);
         var settings = new BridgeSettings(Get<double>(da, 6), Get<double>(da, 7), Get<double>(da, 8), GetOptional<int?>(da, 9, null),
-            home.Count > 0 ? [.. home] : null);
+            home.Count > 0 ? [.. home] : null, parkHeight);
 
-        if (home.Count == 0)
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, "No home pose: the program starts with a joint move straight to the first position.");
+        if (home.Count == 0 && parkHeight <= 0)
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Warning,
+                "No home pose and no park height: the program starts with a joint move straight to the first position, " +
+                "which can swing the tool close to the work. Set a park height.");
 
         da.SetData(0, new GH_Toolpath { Value = RobotsBridge.ToToolpath(path, tool, settings, system) });
     }

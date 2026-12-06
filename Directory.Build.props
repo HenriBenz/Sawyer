@@ -9,7 +9,7 @@
     <RootDir>$(MSBuildThisFileDirectory)</RootDir>
 
     <Product>Sawyer</Product>
-    <Version>0.1.0-alpha</Version>
+    <Version>0.1.0-beta.1</Version>
     <Authors>Hendrik Benz</Authors>
     <Description>Open-source, robot-aware milling toolpaths for Grasshopper and Robots.</Description>
     <Copyright>Copyright (c) 2026 Hendrik Benz and Sawyer contributors</Copyright>
