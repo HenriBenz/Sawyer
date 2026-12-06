@@ -26,7 +26,8 @@ joint limits and the wrist singularity, never flips configuration, and moves as 
 The result goes straight into [Robots](https://github.com/visose/Robots), which writes the program
 for KUKA, ABB, Stäubli and the other industrial arms Robots supports.
 
-<p align="center"><img src="docs/images/overview.png" width="760" alt="Sawyer bore toolpath on a robot cell"></p>
+<p align="center"><img src="docs/images/overview.png" width="760" alt="KUKA KR10 with a trim router over the helical bore toolpaths Sawyer made for a workbench top"></p>
+<p align="center"><sub>Helical bores for 20 mm bench-dog holes on a KUKA KR10: roughing and finishing helices in blue, rapid moves in red.</sub></p>
 
 ## Why another CAM plug-in?
 
@@ -60,11 +61,30 @@ Sawyer also accepts toolpaths from other tools (Boring Beetle, Bark Beetle, your
 | <img src="src/Sawyer.Grasshopper/Resources/Icons/JoinToolpaths.png"> | **Join Toolpaths** | Several operations with one cutter, in order |
 | <img src="src/Sawyer.Grasshopper/Resources/Icons/DeconstructToolpath.png"> | **Deconstruct Toolpath** | Plain planes, move kinds and feeds, e.g. for KUKA\|prc |
 
+## In use
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/bore-closeup.png" alt="Close-up of the router over the bore helices"></td>
+    <td width="50%"><img src="docs/images/cell.png" alt="The robot cell with the table plate and the grid of holes"></td>
+  </tr>
+  <tr>
+    <td><sub>Close-up: the cutter on its helix, the next holes waiting.</sub></td>
+    <td><sub>The cell: a KUKA KR10 R1100 sixx on a steel table, holes on a 200 mm grid.</sub></td>
+  </tr>
+</table>
+
+Validated on that cell with a Makita trim router: 20 mm bench-dog holes, roughed at 18 mm and finished at 20 mm in one program.
+
 ## Install
 
 1. Install [Robots](https://www.food4rhino.com/en/app/robots) from the Rhino Package Manager.
 2. Install **Sawyer** from the Package Manager (`_PackageManager`, search "Sawyer").
 3. Restart Rhino. The components are in the **Sawyer** tab.
+
+<p><img src="docs/images/ribbon.png" alt="The Sawyer tab in the Grasshopper ribbon"></p>
+
+Sawyer is a pre-release for now: tick *Include pre-releases* in the Package Manager to find it.
 
 Requirements: Rhino 8 for Windows (Mac untested), Robots 2.4 or later.
 
@@ -76,6 +96,9 @@ Curves / points ──┼─> Profile / Drill / Bore ──> Tool Roll ───
                   │                              ▲   ▲                 ▲
 Load Robot System ┴──────────────────────────────┘   └─ Robots tool ───┘
 ```
+
+<p align="center"><img src="docs/images/definition.png" width="900" alt="Grasshopper definition: Create Mill Tool, Bore, Tool Roll, To Robots and the Robots program and simulation"></p>
+<p align="center"><sub>The bore definition: mill tool, Bore with a finishing pass, Tool Roll with its joint report, To Robots, then Robots' Create Program and Program Simulation.</sub></p>
 
 Open `examples/Sawyer_Getting_Started.gh` for a working definition with every component.
 
