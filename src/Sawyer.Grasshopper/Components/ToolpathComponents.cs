@@ -86,6 +86,11 @@ public sealed class ProfileComponent() : SawyerComponent(
         p.AddBooleanParameter("Climb", "Cl", "Climb milling (true) or conventional (false, the default: gentler on a robot arm).", GH_ParamAccess.item, false);
         p.AddNumberParameter("Tolerance", "T", "Chord tolerance for curves in mm.", GH_ParamAccess.item, 0.02);
         p.AddNumberParameter("Max segment", "MS", "Longest straight move in mm.", GH_ParamAccess.item, 10);
+        p.AddNumberParameter("Wall angle", "WA",
+            "Tilts the tool across the path so the wall slopes, in degrees from vertical (-45 to 45); the wall's top edge stays on the curve. " +
+            "Positive: the wall leans into the material going down, so the cut is wider at the bottom (an undercut, e.g. a finger grip cut from the back). " +
+            "Negative: draft, narrower at the bottom. Needs a side (not on the curve). With a positive angle the far edge of the cutter's end dips below the depth: best for through cuts.",
+            GH_ParamAccess.item, 0);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager p)
@@ -106,9 +111,66 @@ public sealed class ProfileComponent() : SawyerComponent(
         var settings = new ProfileSettings(
             (ProfileSide)side, Get<double>(da, 3), Get<double>(da, 4),
             new Heights(Get<double>(da, 5), Get<double>(da, 6)),
-            Get<bool>(da, 7), Get<double>(da, 8), Get<double>(da, 9));
+            Get<bool>(da, 7), Get<double>(da, 8), Get<double>(da, 9), Get<double>(da, 10));
 
         var path = Profile.Create(curves, tool, settings);
+        da.SetData(0, new GH_MillToolpath(path));
+        da.SetData(1, Info.Describe(path));
+    }
+}
+
+public sealed class PocketComponent() : SawyerComponent(
+    "Pocket", "Pocket",
+    "Clears the area inside closed outlines: rings parallel to the outline, cut from the inside out at each depth and entered by a ramp, " +
+    "so nothing is left loose in a through cut. Stock to leave and floor stock add finishing passes for the walls and the floor. " +
+    "The outline's plane is the top of the material (its normal points out of the material; flat curves face up). " +
+    "For a pocket that runs out over the part edge, extend the outline past the edge. Islands are not supported yet.",
+    "2 Operations")
+{
+    public override Guid ComponentGuid => new("313154dd-c81d-45b9-8d0c-2a4673d363e9");
+    public override GH_Exposure Exposure => GH_Exposure.primary;
+
+    protected override void RegisterInputParams(GH_InputParamManager p)
+    {
+        p.AddCurveParameter("Outlines", "C", "Closed planar curves at the top of the material, one pocket each.", GH_ParamAccess.list);
+        p.AddParameter(new MillToolParameter(), "Mill tool", "MT", "The cutter.", GH_ParamAccess.item);
+        p.AddNumberParameter("Depth", "D", "Pocket depth below the outline in mm. For an opening through the board: its thickness plus a little (with a spoil board below).", GH_ParamAccess.item, 5);
+        p.AddNumberParameter("Step down", "SD", "Maximum depth per roughing pass in mm.", GH_ParamAccess.item, 2);
+        p.AddNumberParameter("Step over", "SO", "Distance between the rings as a fraction of the cutter diameter (up to 0.5).", GH_ParamAccess.item, 0.4);
+        p.AddNumberParameter("Stock to leave", "ST", "Radial stock in mm that roughing leaves on the walls for a finishing pass at full depth (e.g. 0.3 to 0.5). 0: no wall pass.", GH_ParamAccess.item, 0);
+        p.AddNumberParameter("Floor stock", "FS", "Stock in mm that roughing leaves on the floor for a finishing pass. 0: no floor pass.", GH_ParamAccess.item, 0);
+        p.AddNumberParameter("Safe height", "SH", "Height above the outline for moves between features, in mm. Must clear clamps.", GH_ParamAccess.item, 20);
+        p.AddNumberParameter("Clearance", "CL", "Height above the material (or the floor cleared so far) where entries start, in mm.", GH_ParamAccess.item, 2);
+        p.AddBooleanParameter("Climb", "Cl", "Roughing in climb (true) or conventional (false, the default: gentler on a robot arm).", GH_ParamAccess.item, false);
+        p.AddBooleanParameter("Finish climb", "FC", "Floor and wall finishing in climb (true: usually the cleaner wall in wood) or conventional (false).", GH_ParamAccess.item, true);
+        p.AddNumberParameter("Feed", "F", "Roughing feed in mm/min; 0 uses the tool's feed.", GH_ParamAccess.item, 0);
+        p.AddNumberParameter("Finish feed", "FF", "Finishing feed in mm/min; 0 uses the roughing feed. Slower gives cleaner, truer walls on a robot.", GH_ParamAccess.item, 0);
+        p.AddNumberParameter("Ramp angle", "RA", "Angle of the ramp down to each new depth, along the innermost ring, in degrees.", GH_ParamAccess.item, 3);
+        p.AddNumberParameter("Tolerance", "T", "Chord tolerance for curves and offsets in mm.", GH_ParamAccess.item, 0.02);
+        p.AddPlaneParameter("Surface", "S", "Optional plane of the top surface, Z out of the material: outlines are projected onto it. Needed for outlines that aren't flat.", GH_ParamAccess.item);
+        Params.Input[15].Optional = true;
+    }
+
+    protected override void RegisterOutputParams(GH_OutputParamManager p)
+    {
+        p.AddParameter(new MillToolpathParameter(), "Toolpath", "TP", "The pocket toolpath.", GH_ParamAccess.item);
+        p.AddTextParameter("Info", "I", "Moves, cut length and feed time.", GH_ParamAccess.item);
+    }
+
+    protected override void Solve(IGH_DataAccess da)
+    {
+        var outlines = GetList<Curve>(da, 0);
+        var tool = Get<MillTool>(da, 1);
+        var settings = new PocketSettings(
+            Depth: Get<double>(da, 2), StepDown: Get<double>(da, 3), StepOver: Get<double>(da, 4),
+            Heights: new Heights(Get<double>(da, 7), Get<double>(da, 8)),
+            StockToLeave: Get<double>(da, 5), FloorStock: Get<double>(da, 6),
+            Climb: Get<bool>(da, 9), FinishClimb: Get<bool>(da, 10),
+            Feed: Get<double>(da, 11), FinishFeed: Get<double>(da, 12),
+            RampAngle: Get<double>(da, 13), Tolerance: Get<double>(da, 14));
+        var surface = GetOptional<Plane?>(da, 15, null);
+
+        var path = Pocket.Create(outlines, tool, settings, surface);
         da.SetData(0, new GH_MillToolpath(path));
         da.SetData(1, Info.Describe(path));
     }

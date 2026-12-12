@@ -20,7 +20,7 @@
 ---
 
 Sawyer is a free, open-source Grasshopper plug-in for milling with industrial robots. It makes
-2.5D toolpaths (profiles, drilling, helical bores) and then does the part a CNC CAM program can't:
+2.5D toolpaths (profiles, pockets, drilling, helical bores) and then does the part a CNC CAM program can't:
 it chooses the spindle's rotation about its own axis for every move, so the arm stays away from
 joint limits and the wrist singularity, never flips configuration, and moves as little as possible.
 The result goes straight into [Robots](https://github.com/visose/Robots), which writes the program
@@ -51,7 +51,8 @@ Sawyer also accepts toolpaths from other tools (Boring Beetle, Bark Beetle, your
 | | Component | What it does |
 |---|---|---|
 | <img src="src/Sawyer.Grasshopper/Resources/Icons/CreateMillTool.png"> | **Create Mill Tool** | Cutter shape, size, stick-out, flutes and feeds; feed from spindle speed and chip load |
-| <img src="src/Sawyer.Grasshopper/Resources/Icons/ProfileComponent.png"> | **Profile** | Inside, outside or along curves, in depth passes |
+| <img src="src/Sawyer.Grasshopper/Resources/Icons/ProfileComponent.png"> | **Profile** | Inside, outside or along curves, in depth passes; sloped walls with a tilted tool (undercut or draft) |
+| <img src="src/Sawyer.Grasshopper/Resources/Icons/PocketComponent.png"> | **Pocket** | Clears closed outlines from the inside out, ramped entry, finishing passes for walls and floor |
 | <img src="src/Sawyer.Grasshopper/Resources/Icons/DrillComponent.png"> | **Drill** | Plunge or peck drilling in any direction |
 | <img src="src/Sawyer.Grasshopper/Resources/Icons/BoreComponent.png"> | **Bore** | Round holes larger than the cutter by helical interpolation, with an optional finishing pass |
 | <img src="src/Sawyer.Grasshopper/Resources/Icons/ImportPlanesComponent.png"> | **Import Planes** | Ordered tool planes from any other tool |
@@ -126,7 +127,9 @@ for your cell.
 - [x] Robots bridge with feeds, rapids, zones and home pose
 - [x] Finishing pass for Bore (own allowance, feed, pitch and direction)
 - [x] Feed from spindle speed, flutes and chip load
-- [ ] Pocket with roughing and finishing passes; finish allowance for Profile
+- [x] Pocket with roughing and finishing passes (wall and floor stock)
+- [x] Sloped walls in Profile: the robot tilts the cutter (undercuts and draft angles)
+- [ ] Finish allowance for Profile; islands in Pocket
 - [ ] Tabs (bridges) and ramps for profiles
 - [ ] Engraving and V-carving
 - [ ] 3D milling: from one direction (parallel, contour) or following surface normals around a part, chosen by reach and finish
