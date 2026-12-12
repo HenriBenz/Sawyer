@@ -28,6 +28,14 @@ public enum ProfileSide
 /// </param>
 /// <param name="Tolerance">Chord tolerance when turning curves into straight moves, in mm.</param>
 /// <param name="MaxSegment">Longest straight move, in mm. Shorter segments give the tool roll more freedom.</param>
+/// <param name="WallAngle">
+/// Tilts the tool in the plane across the path so the side of the cutter leaves a sloped, flat wall, in degrees from
+/// vertical (-45 to 45). The top edge of the wall stays on the curve. Positive: the wall leans into the material going
+/// down, so the cut is wider at the bottom (an undercut seen from the tool side, e.g. a finger grip cut from the back of
+/// a board). Negative: draft, the cut is narrower at the bottom. The tip is placed so the wall reaches the full depth;
+/// with a positive angle the far edge of the cutter's end dips up to Ø·sin(angle) deeper, so use it for through cuts or
+/// where the floor doesn't matter. Needs a side (not <see cref="ProfileSide.On"/>).
+/// </param>
 public sealed record ProfileSettings(
     ProfileSide Side,
     double Depth,
@@ -35,7 +43,8 @@ public sealed record ProfileSettings(
     Heights? Heights = null,
     bool Climb = false,
     double Tolerance = 0.02,
-    double MaxSegment = 10);
+    double MaxSegment = 10,
+    double WallAngle = 0);
 
 /// <summary>
 /// 2.5D profile: follows planar curves that lie parallel to the world XY plane, cutting downward in depth passes.
@@ -44,6 +53,15 @@ public sealed record ProfileSettings(
 public static class Profile
 {
     const double AngleTolerance = 5 * Math.PI / 180;
+
+    /// <summary>Largest wall angle in degrees.</summary>
+    public const double MaxWallAngle = 45;
+
+    /// <summary>Tool tips and tool axes of one depth pass.</summary>
+    sealed record Level(Point3d[] Tips, Vector3d[] Axes);
+
+    /// <summary>One curve's passes, from the first step down to the full depth.</summary>
+    sealed record Pass(bool Closed, double Top, List<Level> Levels);
 
     public static MillToolpath Create(IReadOnlyList<Curve> curves, MillTool tool, ProfileSettings settings, string name = "Profile")
     {
@@ -62,57 +80,185 @@ public static class Profile
         if (settings.Depth > tool.StickOut)
             throw new ArgumentException($"Depth {settings.Depth:0.##} mm is more than the tool stick-out {tool.StickOut:0.##} mm.", nameof(settings));
 
-        var paths = new List<(Point3d[] Points, bool Closed, double Top)>();
+        double wallAngle = settings.WallAngle;
+
+        if (!(double.IsFinite(wallAngle) && Math.Abs(wallAngle) <= MaxWallAngle))
+            throw new ArgumentOutOfRangeException(nameof(settings), wallAngle, $"Wall angle must be between -{MaxWallAngle:0} and {MaxWallAngle:0} degrees.");
+
+        bool tilted = Math.Abs(wallAngle) > 1e-9;
+        double angle = wallAngle * Math.PI / 180;
+
+        if (tilted)
+        {
+            if (settings.Side == ProfileSide.On)
+                throw new ArgumentException("A wall angle needs a side (outside, inside, left or right): on the curve there is no wall to tilt.", nameof(settings));
+
+            // How far the tilted cutter reaches below the top, measured along its axis: the collet must stay above it.
+            double reach = (settings.Depth + (angle > 0 ? tool.Diameter * Math.Sin(angle) : 0)) / Math.Cos(angle);
+
+            if (reach > tool.StickOut)
+                throw new ArgumentException(
+                    $"With a {wallAngle:0.#}° wall the cutter reaches {reach:0.##} mm along its axis below the top: more than the stick-out {tool.StickOut:0.##} mm.",
+                    nameof(settings));
+        }
+
+        var passes = new List<Pass>();
 
         for (int i = 0; i < curves.Count; i++)
         {
             var curve = curves[i] ?? throw new ArgumentException($"Curve {i} is null.", nameof(curves));
             double top = CheckHorizontal(curve, settings.Tolerance, i);
+            double[] depths = [.. Levels(top, settings.Depth, settings.StepDown).Select(z => top - z)];
 
-            foreach (var path in ToolCenterPaths(curve, tool, settings, i))
-                paths.Add((ToPoints(path, settings), path.IsClosed, top));
+            if (!tilted)
+            {
+                foreach (var path in ToolCenterPaths(curve, tool.Radius, settings, i))
+                {
+                    var points = ToPoints(path, settings);
+                    var down = Enumerable.Repeat(-Vector3d.ZAxis, points.Length).ToArray();
+                    var levels = depths.Select(d => new Level([.. points.Select(p => new Point3d(p.X, p.Y, top - d))], down)).ToList();
+                    passes.Add(new(path.IsClosed, top, levels));
+                }
+            }
+            else
+            {
+                passes.AddRange(TiltedPasses(curve, top, depths, angle, tool, settings, i));
+            }
         }
 
         // One safe height for the whole operation, above the highest curve.
-        double safeZ = paths.Max(p => p.Top) + heights.SafeHeight;
+        double safeZ = passes.Max(p => p.Top) + heights.SafeHeight;
         var moves = new MoveList(tool);
 
-        foreach (var (points, closed, top) in paths)
-            AddPath(moves, points, closed, top, safeZ, heights.Clearance, settings);
+        foreach (var pass in passes)
+            AddPass(moves, pass, safeZ, heights.Clearance);
 
         return new(name, tool, moves.Moves);
     }
 
-    static void AddPath(MoveList moves, Point3d[] points, bool closed, double top, double safeZ, double clearance, ProfileSettings settings)
+    /// <summary>
+    /// Passes for a sloped wall. The wall plane contains the curve and leans by <paramref name="angle"/>; the cutter's
+    /// axis lies parallel to it, one radius away, so the tool centre path is the curve offset by r·cos(angle) − d·tan(angle)
+    /// at depth d, and the tip sits r·sin(angle) below the wall's bottom edge.
+    /// </summary>
+    static IEnumerable<Pass> TiltedPasses(Curve curve, double top, double[] depths, double angle, MillTool tool, ProfileSettings settings, int index)
     {
-        var levels = Levels(top, settings.Depth, settings.StepDown);
-        var start = points[0];
+        double r = tool.Radius, sin = Math.Sin(angle), cos = Math.Cos(angle), tan = Math.Tan(angle);
+        var perLevel = depths.Select(d => ToolCenterPaths(curve, r * cos - d * tan, settings, index).ToArray()).ToArray();
+        int count = perLevel[0].Length;
 
-        moves.Rapid(At(start, safeZ));
-        moves.Approach(At(start, top + clearance));
+        if (perLevel.Any(l => l.Length != count))
+            throw new ArgumentException($"Curve {index} splits into a different number of paths at different depths with this wall angle. Use a smaller angle or split the curve.");
 
-        for (int level = 0; level < levels.Length; level++)
+        for (int j = 0; j < count; j++)
         {
-            double z = levels[level];
+            bool closed = perLevel[0][j].IsClosed;
+            var levels = new List<Level>();
+            Point3d? previousStart = null;
 
-            if (level > 0 && !closed)
+            for (int k = 0; k < depths.Length; k++)
             {
-                // Open path: go back to the start above the material, then plunge again.
-                moves.Retract(At(points[^1], safeZ));
-                moves.Rapid(At(start, safeZ));
-                moves.Approach(At(start, top + clearance));
+                var path = perLevel[k][j];
+
+                // Start each depth where the one above started, so the step down is short.
+                if (closed && previousStart is { } p && path.ClosestPoint(new Point3d(p.X, p.Y, top), out double t))
+                    path.ChangeClosedCurveSeam(t);
+
+                var points = ToPoints(path, settings);
+                var tangents = Tangents(points, closed);
+                var tips = new Point3d[points.Length];
+                var axes = new Vector3d[points.Length];
+
+                for (int i = 0; i < points.Length; i++)
+                {
+                    // Material side: on the right of the travel direction for climb, on the left for conventional.
+                    var material = settings.Climb
+                        ? Vector3d.CrossProduct(tangents[i], Vector3d.ZAxis)
+                        : Vector3d.CrossProduct(Vector3d.ZAxis, tangents[i]);
+                    material.Unitize();
+
+                    axes[i] = material * sin - Vector3d.ZAxis * cos;
+                    tips[i] = new Point3d(points[i].X, points[i].Y, top - depths[k] - r * sin);
+                }
+
+                levels.Add(new(tips, axes));
+                previousStart = points[0];
             }
 
-            moves.Plunge(At(start, z));
-
-            for (int i = 1; i < points.Length; i++)
-                moves.Cut(At(points[i], z));
+            yield return new(closed, top, levels);
         }
-
-        moves.Retract(At(points[^1], safeZ));
     }
 
-    static Plane At(Point3d xy, double z) => ToolFrame.Down(new Point3d(xy.X, xy.Y, z));
+    /// <summary>Horizontal unit tangents at the points of a polyline (averaged at the corners).</summary>
+    static Vector3d[] Tangents(Point3d[] points, bool closed)
+    {
+        int n = points.Length;
+        var tangents = new Vector3d[n];
+
+        Vector3d Segment(int a, int b)
+        {
+            var v = points[b] - points[a];
+            v.Z = 0;
+            return v.Unitize() ? v : Vector3d.Zero;
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            var before = i > 0 ? Segment(i - 1, i) : closed && n > 2 ? Segment(n - 2, n - 1) : Vector3d.Zero;
+            var after = i < n - 1 ? Segment(i, i + 1) : closed && n > 2 ? Segment(0, 1) : Vector3d.Zero;
+            var t = before + after;
+
+            if (!t.Unitize())
+                t = after.IsZero ? before : after;
+
+            if (t.IsZero)
+                throw new InvalidOperationException("A toolpath has zero-length segments.");
+
+            tangents[i] = t;
+        }
+
+        return tangents;
+    }
+
+    static void AddPass(MoveList moves, Pass pass, double safeZ, double clearance)
+    {
+        double clearZ = pass.Top + clearance;
+        var first = pass.Levels[0];
+
+        moves.Rapid(Along(first, 0, safeZ));
+        moves.Approach(Along(first, 0, clearZ));
+
+        for (int k = 0; k < pass.Levels.Count; k++)
+        {
+            var level = pass.Levels[k];
+
+            if (k > 0 && !pass.Closed)
+            {
+                // Open path: go back to the start above the material, then plunge again.
+                var previous = pass.Levels[k - 1];
+                moves.Retract(Along(previous, previous.Tips.Length - 1, safeZ));
+                moves.Rapid(Along(level, 0, safeZ));
+                moves.Approach(Along(level, 0, clearZ));
+            }
+
+            moves.Plunge(ToolFrame.Create(level.Tips[0], level.Axes[0]));
+
+            for (int i = 1; i < level.Tips.Length; i++)
+                moves.Cut(ToolFrame.Create(level.Tips[i], level.Axes[i]));
+        }
+
+        var last = pass.Levels[^1];
+        moves.Retract(Along(last, last.Tips.Length - 1, safeZ));
+    }
+
+    /// <summary>The point at height <paramref name="z"/> on the tool axis line through a tip: approach and retract along the tool axis.</summary>
+    static Plane Along(Level level, int i, double z)
+    {
+        var tip = level.Tips[i];
+        var axis = level.Axes[i];
+        double s = (z - tip.Z) / -axis.Z;
+        return ToolFrame.Create(tip - axis * s, axis);
+    }
 
     /// <summary>Z levels of the passes, from the first step down to the full depth.</summary>
     internal static double[] Levels(double top, double depth, double stepDown)
@@ -139,8 +285,11 @@ public static class Profile
         return box.Min.Z;
     }
 
-    /// <summary>The paths the tool tip follows: offset by the tool radius and oriented for climb or conventional milling.</summary>
-    static IEnumerable<Curve> ToolCenterPaths(Curve curve, MillTool tool, ProfileSettings settings, int index)
+    /// <summary>
+    /// The paths the tool tip follows: offset by <paramref name="distance"/> to the tool side (negative: to the material
+    /// side) and oriented for climb or conventional milling.
+    /// </summary>
+    static IEnumerable<Curve> ToolCenterPaths(Curve curve, double distance, ProfileSettings settings, int index)
     {
         bool closed = curve.IsClosed;
         var side = settings.Side;
@@ -152,11 +301,13 @@ public static class Profile
             throw new ArgumentException($"Curve {index} is open: use On, Left or Right.");
 
         var source = curve.DuplicateCurve();
-        Curve[] offsets = side == ProfileSide.On
+        bool flip = distance < 0;
+        double amount = Math.Abs(distance);
+        Curve[] offsets = side == ProfileSide.On || amount < settings.Tolerance / 10
             ? [source]
             : closed
-                ? OffsetClosed(source, tool.Radius, side == ProfileSide.Outside, settings.Tolerance, index)
-                : OffsetOpen(source, tool.Radius, side == ProfileSide.Left, settings.Tolerance, index);
+                ? OffsetClosed(source, amount, (side == ProfileSide.Outside) != flip, settings.Tolerance, index)
+                : OffsetOpen(source, amount, (side == ProfileSide.Left) != flip, settings.Tolerance, index);
 
         foreach (var offset in offsets)
         {
