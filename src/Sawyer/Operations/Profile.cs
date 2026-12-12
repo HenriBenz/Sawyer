@@ -285,6 +285,10 @@ public static class Profile
         return box.Min.Z;
     }
 
+    /// <summary>Number of open curves that a closed-curve side (outside, inside) turns into cuts on the curve.</summary>
+    public static int CountOpenOnCurve(IEnumerable<Curve> curves, ProfileSide side) =>
+        side is ProfileSide.Outside or ProfileSide.Inside ? curves.Count(c => c is { IsClosed: false }) : 0;
+
     /// <summary>
     /// The paths the tool tip follows: offset by <paramref name="distance"/> to the tool side (negative: to the material
     /// side) and oriented for climb or conventional milling.
@@ -298,7 +302,13 @@ public static class Profile
             throw new ArgumentException($"Curve {index} is closed: use On, Outside or Inside.");
 
         if (!closed && side is ProfileSide.Outside or ProfileSide.Inside)
-            throw new ArgumentException($"Curve {index} is open: use On, Left or Right.");
+        {
+            // An open curve has no inside or outside: cut on the curve (the component reports it as a remark).
+            if (settings.WallAngle != 0)
+                throw new ArgumentException($"Curve {index} is open: a wall angle needs Left or Right for open curves.");
+
+            side = ProfileSide.On;
+        }
 
         var source = curve.DuplicateCurve();
         bool flip = distance < 0;

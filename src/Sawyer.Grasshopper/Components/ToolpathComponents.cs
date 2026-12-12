@@ -78,7 +78,7 @@ public sealed class ProfileComponent() : SawyerComponent(
     {
         p.AddCurveParameter("Curves", "C", "Flat curves at the top of the material.", GH_ParamAccess.list);
         p.AddParameter(new MillToolParameter(), "Mill tool", "MT", "The cutter.", GH_ParamAccess.item);
-        p.AddIntegerParameter("Side", "S", "0 = on the curve, 1 = outside, 2 = inside (closed curves), 3 = left, 4 = right (open curves).", GH_ParamAccess.item, 1);
+        p.AddIntegerParameter("Side", "S", "0 = on the curve, 1 = outside, 2 = inside (closed curves), 3 = left, 4 = right (open curves; 1 and 2 cut on an open curve).", GH_ParamAccess.item, 1);
         p.AddNumberParameter("Depth", "D", "Total depth below the curve in mm.", GH_ParamAccess.item, 5);
         p.AddNumberParameter("Step down", "SD", "Maximum depth per pass in mm.", GH_ParamAccess.item, 2);
         p.AddNumberParameter("Safe height", "SH", "Height above the material for moves between features, in mm. Must clear clamps.", GH_ParamAccess.item, 20);
@@ -114,6 +114,10 @@ public sealed class ProfileComponent() : SawyerComponent(
             Get<bool>(da, 7), Get<double>(da, 8), Get<double>(da, 9), Get<double>(da, 10));
 
         var path = Profile.Create(curves, tool, settings);
+        int onCurve = Profile.CountOpenOnCurve(curves, settings.Side);
+
+        if (onCurve > 0)
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"{onCurve} open curve(s) have no inside or outside: cut on the curve. Use Side 3 (left) or 4 (right) to cut beside them.");
         da.SetData(0, new GH_MillToolpath(path));
         da.SetData(1, Info.Describe(path));
     }

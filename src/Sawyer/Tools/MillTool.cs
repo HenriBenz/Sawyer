@@ -42,6 +42,15 @@ public sealed record MillTool
     /// <summary>Chip thickness per cutting edge at the cutting feed in mm (feed / (rpm × flutes)); NaN without a spindle speed.</summary>
     public double ChipLoad => Rpm > 0 ? Feed / (Rpm * Flutes) : double.NaN;
 
+    /// <summary>
+    /// True when <paramref name="other"/> is the same physical cutter: same shape, size, stick-out and flutes.
+    /// Name, feeds and spindle speed may differ (roughing and finishing with one bit at different feeds).
+    /// </summary>
+    public bool IsSameCutter(MillTool other) =>
+        other is not null && Shape == other.Shape && Flutes == other.Flutes
+        && Diameter == other.Diameter && FluteLength == other.FluteLength && StickOut == other.StickOut
+        && CornerRadius == other.CornerRadius && TipAngle == other.TipAngle;
+
     /// <summary>Feed in mm/min that gives <paramref name="chipLoad"/> mm per cutting edge.</summary>
     public static double FeedFor(double rpm, int flutes, double chipLoad)
     {

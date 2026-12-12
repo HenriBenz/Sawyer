@@ -38,7 +38,7 @@ public sealed class MillToolpath
     public MillToolpath WithMoves(IEnumerable<MillMove> moves) => new(Name, Tool, moves);
 
     /// <summary>
-    /// Joins toolpaths that use the same cutter. Each toolpath is expected to start and end at a safe position,
+    /// Joins toolpaths that use the same cutter; the feeds may differ, each move carries its own. Each toolpath is expected to start and end at a safe position,
     /// which all Sawyer operations do; the move between them is a straight line.
     /// </summary>
     public static MillToolpath Join(IReadOnlyList<MillToolpath> toolpaths, string? name = null)
@@ -50,7 +50,7 @@ public sealed class MillToolpath
 
         for (int i = 1; i < toolpaths.Count; i++)
         {
-            if (toolpaths[i].Tool != tool)
+            if (!tool.IsSameCutter(toolpaths[i].Tool))
                 throw new ArgumentException($"Toolpath {i} uses a different tool ({toolpaths[i].Tool.Name}). Tool changes are not supported yet.", nameof(toolpaths));
         }
 
