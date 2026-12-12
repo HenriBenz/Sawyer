@@ -1,14 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Pocket**: clears closed outlines with rings from the inside out, ramped entry along the innermost ring, stock
+  to leave on walls and floor with finishing passes (own feed and direction); checks that no material is left inside.
+- **Profile** wall angle: the tool tilts across the path for sloped walls, positive for an undercut (wider at the
+  bottom), negative for draft.
+- **Bore**: holes more than twice the cutter's diameter are roughed in several helices from the centre outwards
+  (new input Step over, default 0.4).
+
 ## 0.1.0-beta.1 (2026-12-06)
 
 First public pre-release.
 
 - **Create Mill Tool**: cutter shape, size, stick-out, feeds, flutes; feed from spindle speed and chip load.
-- **Pocket**: clears closed outlines with rings from the inside out, ramped entry along the innermost ring, stock
-  to leave on walls and floor with finishing passes (own feed and direction); checks that no material is left inside.
-- **Profile** wall angle: the tool tilts across the path for sloped walls, positive for an undercut (wider at the
-  bottom), negative for draft.
 - **Profile**, **Drill**, **Bore** (helical hole milling with an optional finishing helix: own allowance, feed,
   pitch and direction), **Import Planes** for toolpaths from other tools.
 - **Spindle Tool**: Robots tool from a calibrated collet plane, the spindle's slide in its holder and the stick-out.
