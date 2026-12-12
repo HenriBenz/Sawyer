@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/HenriBenz/Sawyer/actions"><img src="https://github.com/HenriBenz/Sawyer/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="https://www.food4rhino.com/"><img src="https://img.shields.io/badge/food4rhino-Sawyer-6aa84f" alt="Food4Rhino"></a>
+  <a href="https://www.food4rhino.com/en/app/sawyer-0"><img src="https://img.shields.io/badge/food4rhino-Sawyer-6aa84f" alt="Food4Rhino"></a>
   <img src="https://img.shields.io/badge/Rhino-8-black" alt="Rhino 8">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
@@ -101,7 +101,7 @@ Load Robot System ┴───────────────────�
 <p align="center"><img src="docs/images/definition.png" width="900" alt="Grasshopper definition: Create Mill Tool, Bore, Tool Roll, To Robots and the Robots program and simulation"></p>
 <p align="center"><sub>The bore definition: mill tool, Bore with a finishing pass, Tool Roll with its joint report, To Robots, then Robots' Create Program and Program Simulation.</sub></p>
 
-Open `examples/Sawyer_Getting_Started.gh` for a working definition with every component.
+A getting-started definition with every component is planned for the examples folder.
 
 ### Conventions
 

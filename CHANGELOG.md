@@ -8,6 +8,10 @@
   bottom), negative for draft.
 - **Bore**: holes more than twice the cutter's diameter are roughed in several helices from the centre outwards
   (new input Step over, default 0.4).
+- **Join Toolpaths** accepts toolpaths made with the same cutter at different feeds (roughing and finishing).
+- **Profile**: an open curve with Side outside or inside is cut on the curve, with a remark, instead of an error.
+- Error messages on the canvas no longer end in "(Parameter 'x')".
+- README: Food4Rhino badge links to the Sawyer page; the missing example file is no longer referenced.
 
 ## 0.1.0-beta.1 (2026-12-06)
 
