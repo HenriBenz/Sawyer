@@ -10,7 +10,8 @@ namespace Sawyer.Grasshopper;
 public sealed class BoreComponent() : SawyerComponent(
     "Bore", "Bore",
     "Round holes larger than the cutter by helical interpolation: the tool spirals down along the wall, makes a full turn " +
-    "at the bottom and retracts from the centre. With a finish allowance a second helix finishes the wall at full size. Each plane's origin is the hole centre on the surface and its Z axis points " +
+    "at the bottom and retracts from the centre. Holes more than twice the cutter's diameter are roughed in several helices " +
+    "from the centre outwards. With a finish allowance a last helix finishes the wall at full size. Each plane's origin is the hole centre on the surface and its Z axis points " +
     "out of the material. Points become planes facing up.",
     "2 Operations")
 {
@@ -20,7 +21,7 @@ public sealed class BoreComponent() : SawyerComponent(
     protected override void RegisterInputParams(GH_InputParamManager p)
     {
         p.AddPlaneParameter("Positions", "P", "Hole centres on the surface (Z out of the material).", GH_ParamAccess.list);
-        p.AddParameter(new MillToolParameter(), "Mill tool", "MT", "The cutter. The hole must be larger than the cutter and at most twice its diameter.", GH_ParamAccess.item);
+        p.AddParameter(new MillToolParameter(), "Mill tool", "MT", "The cutter. The hole must be larger than the cutter.", GH_ParamAccess.item);
         p.AddNumberParameter("Diameter", "D", "Hole diameter in mm. Mill a test hole and adjust this until the fit is right.", GH_ParamAccess.item, 20);
         p.AddNumberParameter("Depth", "Dp", "Depth below the surface in mm. For through holes: thickness plus 1 to 2 mm (check what is underneath).", GH_ParamAccess.item, 10);
         p.AddNumberParameter("Pitch", "Pt", "Depth per helix turn in mm.", GH_ParamAccess.item, 2);
@@ -33,6 +34,7 @@ public sealed class BoreComponent() : SawyerComponent(
         p.AddBooleanParameter("Finish climb", "FC", "Finishing helix in climb (true: usually the cleaner wall in wood) or conventional (false).", GH_ParamAccess.item, true);
         p.AddNumberParameter("Finish feed", "FF", "Feed of the finishing helix in mm/min; 0 uses the roughing feed. Slower gives a cleaner wall on a robot.", GH_ParamAccess.item, 0);
         p.AddNumberParameter("Finish pitch", "FP", "Depth per turn of the finishing helix in mm; 0 uses Pitch. The finish only takes the allowance off the wall, so it can be larger (e.g. 4 to 6).", GH_ParamAccess.item, 0);
+        p.AddNumberParameter("Step over", "SO", "For holes more than twice the cutter's diameter: largest distance between the roughing helices, as a fraction of the cutter diameter (up to 0.5). They clear the hole from the centre outwards.", GH_ParamAccess.item, 0.4);
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager p)
@@ -49,9 +51,16 @@ public sealed class BoreComponent() : SawyerComponent(
             Get<double>(da, 2), Get<double>(da, 3), Get<double>(da, 4),
             new Heights(Get<double>(da, 5), Get<double>(da, 6)),
             Get<bool>(da, 7), Get<double>(da, 8), Get<double>(da, 9),
-            FinishAllowance: Get<double>(da, 10), FinishClimb: Get<bool>(da, 11), FinishFeed: Get<double>(da, 12), FinishPitch: Get<double>(da, 13));
+            FinishAllowance: Get<double>(da, 10), FinishClimb: Get<bool>(da, 11), FinishFeed: Get<double>(da, 12), FinishPitch: Get<double>(da, 13),
+            StepOver: Get<double>(da, 14));
 
         var path = Bore.Create(planes, tool, settings);
+        double outer = (settings.Diameter - tool.Diameter) / 2 - settings.FinishAllowance;
+        int helices = Bore.RoughingOrbits(outer, tool.Radius, settings.StepOver * tool.Diameter).Count;
+
+        if (helices > 1)
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Remark, $"Each hole is roughed in {helices} helices from the centre outwards.");
+
         da.SetData(0, new GH_MillToolpath(path));
         da.SetData(1, Info.Describe(path));
     }

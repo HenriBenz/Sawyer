@@ -2,7 +2,8 @@ using Rhino.Geometry;
 
 namespace Sawyer;
 
-/// <param name="Diameter">Hole diameter in mm. Larger than the cutter and at most twice its diameter, so no core is left.</param>
+/// <param name="Diameter">Hole diameter in mm, larger than the cutter. Holes more than twice the cutter's diameter are
+/// roughed in several helices from the centre outwards, <paramref name="StepOver"/> apart.</param>
 /// <param name="Depth">Hole depth below the entry point in mm. For a through hole, the material thickness plus a little.</param>
 /// <param name="Pitch">Depth per helix turn in mm.</param>
 /// <param name="Heights">Safe height and clearance above the entry point.</param>
@@ -15,15 +16,19 @@ namespace Sawyer;
 /// <param name="FinishPitch">Depth per turn of the finishing helix in mm; 0 uses <paramref name="Pitch"/>.</param>
 /// <param name="FinishFeed">Feed of the finishing helix in mm/min; 0 uses the roughing feed. A slower finish gives a
 /// cleaner, truer wall on a compliant robot.</param>
+/// <param name="StepOver">Largest distance between the roughing helices of a large hole, as a fraction of the cutter
+/// diameter (up to 0.5).</param>
 public sealed record BoreSettings(
     double Diameter, double Depth, double Pitch = 2, Heights? Heights = null,
     bool Climb = false, double Feed = 0, double Tolerance = 0.01,
-    double FinishAllowance = 0, bool FinishClimb = true, double FinishPitch = 0, double FinishFeed = 0);
+    double FinishAllowance = 0, bool FinishClimb = true, double FinishPitch = 0, double FinishFeed = 0,
+    double StepOver = 0.4);
 
 /// <summary>
 /// Round holes larger than the cutter, by helical interpolation: the tool spirals down along the hole wall, makes one
-/// full turn at the bottom, moves to the centre and retracts along the hole axis. With a finish allowance the first
-/// helix roughs the hole undersize, the tool lifts to the clearance height and a second helix finishes the wall.
+/// full turn at the bottom, moves to the centre and retracts along the hole axis. A hole more than twice the cutter's
+/// diameter is roughed in several such helices, from the centre outwards, so no core is left. With a finish allowance
+/// the roughing leaves the wall undersize, the tool lifts to the clearance height and a last helix finishes the wall.
 /// Each plane's origin is the hole centre on the surface and its Z axis points out of the material; holes can point
 /// in any direction.
 /// </summary>
@@ -60,13 +65,13 @@ public static class Bore
         if (!(double.IsFinite(settings.FinishPitch) && settings.FinishPitch >= 0))
             throw new ArgumentOutOfRangeException(nameof(settings), settings.FinishPitch, "Finish pitch must be zero or positive.");
 
+        if (!(double.IsFinite(settings.StepOver) && settings.StepOver > 0 && settings.StepOver <= 0.5))
+            throw new ArgumentOutOfRangeException(nameof(settings), settings.StepOver, "Step over must be more than 0 and at most 0.5 (a fraction of the cutter diameter).");
+
         double orbit = (settings.Diameter - tool.Diameter) / 2;
 
         if (orbit < 1e-3)
             throw new ArgumentException($"Hole Ø{settings.Diameter:0.##} mm must be larger than the cutter Ø{tool.Diameter:0.##} mm. Use Drill for holes the size of the cutter.", nameof(settings));
-
-        if (orbit > tool.Radius)
-            throw new ArgumentException($"Hole Ø{settings.Diameter:0.##} mm is more than twice the cutter Ø{tool.Diameter:0.##} mm: a core would be left. Use a larger cutter.", nameof(settings));
 
         if (settings.Depth > tool.StickOut)
             throw new ArgumentException($"Depth {settings.Depth:0.##} mm is more than the tool stick-out {tool.StickOut:0.##} mm.", nameof(settings));
@@ -91,6 +96,7 @@ public static class Bore
         double finishDirection = settings.FinishClimb ? 1 : -1;
 
         double drop = heights.Clearance + settings.Depth;
+        var orbits = RoughingOrbits(finish ? roughOrbit : orbit, tool.Radius, settings.StepOver * tool.Diameter);
 
         var moves = new MoveList(tool);
 
@@ -131,10 +137,18 @@ public static class Bore
                 moves.Cut(MoveList.Above(centre, -settings.Depth), speed);
             }
 
-            double first = finish ? roughOrbit : orbit;
-            moves.Rapid(MoveList.Above(At(first, 0, 0), heights.SafeHeight));
-            moves.Approach(At(first, 0, heights.Clearance));
-            Helix(first, settings.Pitch, direction, feed);
+            moves.Rapid(MoveList.Above(At(orbits[0], 0, 0), heights.SafeHeight));
+
+            for (int o = 0; o < orbits.Count; o++)
+            {
+                if (o > 0)
+                {
+                    moves.Retract(MoveList.Above(centre, heights.Clearance));
+                }
+
+                moves.Approach(At(orbits[o], 0, heights.Clearance));
+                Helix(orbits[o], settings.Pitch, direction, feed);
+            }
 
             if (finish)
             {
@@ -147,6 +161,21 @@ public static class Bore
         }
 
         return new(name, tool, moves.Moves);
+    }
+
+    /// <summary>
+    /// Radii of the roughing helices, from the centre outwards. A helix leaves no core when its radius is at most the
+    /// cutter radius, so one helix is enough up to that. Larger holes start with a helix at half the cutter radius and
+    /// step out evenly to <paramref name="outer"/>, at most <paramref name="step"/> apart.
+    /// </summary>
+    public static IReadOnlyList<double> RoughingOrbits(double outer, double toolRadius, double step)
+    {
+        if (outer <= toolRadius + 1e-9)
+            return [outer];
+
+        double start = toolRadius / 2;
+        int gaps = (int)Math.Ceiling((outer - start) / step - 1e-9);
+        return [.. Enumerable.Range(0, gaps + 1).Select(i => start + (outer - start) * i / gaps)];
     }
 
     /// <summary>Segments per turn so the chord deviates at most <paramref name="tolerance"/> from a circle of radius <paramref name="radius"/>.</summary>
