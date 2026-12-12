@@ -19,7 +19,7 @@ public abstract class SawyerComponent(string name, string nickname, string descr
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            AddRuntimeMessage(GH_RuntimeMessageLevel.Error, e.Message);
+            AddRuntimeMessage(GH_RuntimeMessageLevel.Error, ErrorText.Clean(e));
         }
     }
 
